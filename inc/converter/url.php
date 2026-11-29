@@ -92,6 +92,6 @@ final class WPMD_Url {
 		if ( '' === $url || preg_match( '/^\s*(?:javascript|vbscript):/i', $url ) ) {
 			return '';
 		}
-		return WPMD_Url::absolute( $url, $base_url );
+		return self::absolute( $url, $base_url );
 	}
 }

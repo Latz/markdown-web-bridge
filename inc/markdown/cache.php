@@ -62,7 +62,7 @@ final class WPMD_Cache {
 	 */
 	public static function lock( $key ) {
 		global $wpdb;
-		$name = md5( $wpdb->prefix . $key );
+		$name           = md5( $wpdb->prefix . $key );
 		$was_suppressed = $wpdb->suppress_errors( true );
 		$wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->suppress_errors( $was_suppressed );

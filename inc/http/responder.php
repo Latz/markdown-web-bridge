@@ -98,13 +98,27 @@ final class WPMD_Responder {
 			return;
 		}
 		// Post types to list (type => section heading) and the maximum number of entries per type.
-		$post_types = apply_filters( 'wpmd_llms_post_types', array( 'post' => 'Posts', 'page' => 'Pages' ) );
+		$post_types = apply_filters(
+			'wpmd_llms_post_types',
+			array(
+				'post' => 'Posts',
+				'page' => 'Pages',
+			)
+		);
 		$limit      = (int) apply_filters( 'wpmd_llms_limit', 50 );
 		$sections   = array();
 		foreach ( $post_types as $post_type => $heading ) {
 			$items = '';
 			// Latest published entries without password protection; link to the Markdown variant.
-			foreach ( get_posts( array( 'post_type' => $post_type, 'numberposts' => $limit, 'has_password' => false, 'update_post_meta_cache' => false ) ) as $recent_post ) {
+			$recent_posts = get_posts(
+				array(
+					'post_type'              => $post_type,
+					'numberposts'            => $limit,
+					'has_password'           => false,
+					'update_post_meta_cache' => false,
+				)
+			);
+			foreach ( $recent_posts as $recent_post ) {
 				$items .= '- [' . WPMD_Inline::one_line( html_entity_decode( get_the_title( $recent_post ), ENT_QUOTES, 'UTF-8' ) ) . '](' . WPMD_Frontend::markdown_url( $recent_post ) . ')' . "\n";
 			}
 			// Skip types without entries instead of printing an empty heading.

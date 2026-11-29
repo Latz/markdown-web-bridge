@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<ruleset name="Markdown Web Bridge">
+	<description>WordPress coding standards for the plugin code (not tests/vendor).</description>
+
+	<file>markdown-web-bridge.php</file>
+	<file>uninstall.php</file>
+	<file>inc</file>
+
+	<arg name="extensions" value="php"/>
+	<arg value="ps"/>
+
+	<rule ref="WordPress-Extra"/>
+	<rule ref="WordPress-Docs"/>
+
+	<!-- Deliberate: flat inc/ layout instead of class-*.php, compact tag lists, thin wpmd_html_to_md() wrapper, no @package in a plugin. -->
+	<rule ref="WordPress.Files.FileName.InvalidClassFileName"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.ArrayDeclarationSpacing.ArrayItemNoNewLine"><severity>0</severity></rule>
+	<rule ref="Universal.Files.SeparateFunctionsFromOO"><severity>0</severity></rule>
+	<rule ref="Squiz.Commenting.FileComment.MissingPackageTag"><severity>0</severity></rule>
+
+	<!-- `?:` is intentional for getAttribute() fallbacks (empty string = missing). -->
+	<rule ref="Universal.Operators.DisallowShortTernary"><severity>0</severity></rule>
+
+	<config name="minimum_wp_version" value="6.0"/>
+	<config name="testVersion" value="8.0-"/>
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="markdown-web-bridge"/>
+			</property>
+		</properties>
+	</rule>
+	<!-- DOM API properties (DOMNode etc.) cannot be renamed to snake_case. -->
+	<rule ref="WordPress.NamingConventions.ValidVariableName">
+		<properties>
+			<property name="allowed_custom_properties" type="array">
+				<element value="childNodes"/>
+				<element value="firstChild"/>
+				<element value="lastChild"/>
+				<element value="nextSibling"/>
+				<element value="nodeName"/>
+				<element value="nodeType"/>
+				<element value="nodeValue"/>
+				<element value="ownerDocument"/>
+				<element value="parentNode"/>
+				<element value="previousSibling"/>
+				<element value="textContent"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

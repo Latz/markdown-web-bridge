@@ -53,21 +53,23 @@ final class WPMD_Blocks {
 	}
 
 	/**
-	 * Bullet or numbered list from a <ul>/<ol>/<menu>. Empty items are skipped, <ol start> and <li value> set the numbering,
-	 * and a list placed directly inside a list (invalid but common in old content) is nested under the previous item.
+	 * Non-empty list entries as [ number, text ]; a list directly inside a list is appended to the previous entry.
 	 *
-	 * @param DOMElement $list         List element.
-	 * @param callable   $convert_item Converts an <li> (or nested list) node to Markdown: fn( DOMNode ): string.
-	 * @return string
+	 * @param DOMElement $list_node    List element.
+	 * @param callable   $convert_item Converts an <li> (or nested list) node to Markdown.
+	 * @param int        $item_number  Number of the first item.
+	 * @return array<int, array{0: int, 1: string}>
 	 */
-	public static function list_items( DOMElement $list, callable $convert_item ) {
-		$is_ordered  = 'ol' === strtolower( $list->nodeName );
-		$item_number = max( 1, (int) $list->getAttribute( 'start' ) ); // Counter for ordered lists; honors <ol start="3">.
-		$items       = array(); // Each: [ number, text ].
-		foreach ( $list->childNodes as $child ) {
+	private static function list_entries( DOMElement $list_node, callable $convert_item, $item_number ) {
+		$items = array();
+		foreach ( $list_node->childNodes as $child ) {
 			$child_name = strtolower( $child->nodeName );
 			if ( 'li' === $child_name ) {
-				/** @var DOMElement $child */
+				/**
+				 * Only element nodes carry a value attribute.
+				 *
+				 * @var DOMElement $child
+				 */
 				$value = (int) $child->getAttribute( 'value' );
 				if ( $value > 0 ) {
 					$item_number = $value;
@@ -83,6 +85,21 @@ final class WPMD_Blocks {
 			}
 			// Anything else between items (whitespace, stray text) is ignored.
 		}
+		return $items;
+	}
+
+	/**
+	 * Bullet or numbered list from a <ul>/<ol>/<menu>. Empty items are skipped, <ol start> and <li value> set the numbering,
+	 * and a list placed directly inside a list (invalid but common in old content) is nested under the previous item.
+	 *
+	 * @param DOMElement $list_node         List element.
+	 * @param callable   $convert_item Converts an <li> (or nested list) node to Markdown: fn( DOMNode ): string.
+	 * @return string
+	 */
+	public static function list_items( DOMElement $list_node, callable $convert_item ) {
+		$is_ordered  = 'ol' === strtolower( $list_node->nodeName );
+		$item_number = max( 1, (int) $list_node->getAttribute( 'start' ) ); // Counter for ordered lists; honors <ol start="3">.
+		$items       = self::list_entries( $list_node, $convert_item, $item_number );
 		if ( ! $items ) {
 			return '';
 		}
@@ -95,6 +112,6 @@ final class WPMD_Blocks {
 			$list_markdown .= $bullet_prefix . $item_text . "\n";
 		}
 		// Nested: put it on its own line so it doesn't stick to the parent <li> text.
-		return ( $list->parentNode && 'li' === strtolower( $list->parentNode->nodeName ) ? "\n" : '' ) . $list_markdown . "\n";
+		return ( $list_node->parentNode && 'li' === strtolower( $list_node->parentNode->nodeName ) ? "\n" : '' ) . $list_markdown . "\n";
 	}
 }

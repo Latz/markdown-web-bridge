@@ -10,3 +10,4 @@ sonar-issues.md
 sonar-scanner.sh
 sonar-project.properties
 .env
+reports/

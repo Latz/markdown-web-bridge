@@ -22,7 +22,13 @@ $wpmd_cleanup_site = static function () {
 
 if ( is_multisite() ) {
 	// Transients live in each site's own options table: visit every site ('number' => 0 = no limit).
-	foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $wpmd_site_id ) {
+	$wpmd_site_ids = get_sites(
+		array(
+			'fields' => 'ids',
+			'number' => 0,
+		)
+	);
+	foreach ( $wpmd_site_ids as $wpmd_site_id ) {
 		switch_to_blog( $wpmd_site_id );
 		$wpmd_cleanup_site();
 		restore_current_blog();

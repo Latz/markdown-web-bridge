@@ -25,7 +25,7 @@ final class WPMD_Request {
 	 * @listens plugins_loaded
 	 */
 	public static function strip_suffix() {
-		$request_uri  = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		// Path without the query string (strtok returns false for an empty string).
 		$request_path = strtok( $request_uri, '?' );
 		if ( is_string( $request_path ) && str_ends_with( $request_path, '.md' ) ) {

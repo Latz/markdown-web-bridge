@@ -48,7 +48,7 @@ final class WPMD_Frontend {
 			return $content;
 		}
 		// Replace "https://" / "http://" with the bon:// scheme.
-		$bon_url ='bon://' . preg_replace( '#^https?://#', '', get_permalink() );
+		$bon_url = 'bon://' . preg_replace( '#^https?://#', '', get_permalink() );
 		return $content . sprintf(
 			'<p class="wpmd-bon"><a href="%s">%s</a></p>',
 			esc_url( $bon_url, array( 'bon' ) ),

@@ -29,6 +29,7 @@ final class WPMD_Table {
 	 */
 	private const LINEAR_TAGS = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'table', 'hr' );
 
+
 	/**
 	 * Converts a <table> to Markdown.
 	 *
@@ -37,7 +38,27 @@ final class WPMD_Table {
 	 * @return string Empty for tables without cells.
 	 */
 	public static function to_markdown( DOMElement $table, callable $convert ) {
-		// Only rows and caption of THIS table: nested tables bring their own.
+		[ $rows, $has_thead, $caption_node ] = self::collect( $table );
+		$grid                                = array_values( array_filter( self::grid( $rows, $convert, $linear ) ) );
+		// Empty table: output nothing.
+		if ( ! $grid ) {
+			return '';
+		}
+		$caption = '';
+		if ( $caption_node ) {
+			$caption_text = trim( preg_replace( '/\s+/', ' ', $convert( $caption_node ) ) );
+			$caption      = '' === $caption_text ? '' : '**' . $caption_text . "**\n\n";
+		}
+		return $caption . ( $linear ? self::paragraphs( $grid ) : self::pipe_table( $grid, $has_thead ) );
+	}
+
+	/**
+	 * Rows and caption of THIS table (nested tables bring their own).
+	 *
+	 * @param DOMElement $table <table> element.
+	 * @return array{0: DOMNode[], 1: bool, 2: DOMNode|null} <tr> elements in display order, whether a <thead> row exists, caption element.
+	 */
+	private static function collect( DOMElement $table ) {
 		$sections     = array(
 			'thead' => array(),
 			'tbody' => array(),
@@ -58,25 +79,18 @@ final class WPMD_Table {
 				}
 			}
 		}
-		$head = $sections['thead'];
 		// <tfoot> is rendered after the body, wherever it stands in the source.
-		$rows = array_merge( $sections['thead'], $sections['tbody'], $sections['tfoot'] );
+		return array( array_merge( $sections['thead'], $sections['tbody'], $sections['tfoot'] ), (bool) $sections['thead'], $caption_node );
+	}
 
-		$grid    = self::grid( $rows, $convert, $linear );
-		$grid    = array_values( array_filter( $grid ) );
-		$caption = '';
-		if ( $grid && $caption_node ) {
-			$caption_text = trim( preg_replace( '/\s+/', ' ', $convert( $caption_node ) ) );
-			$caption      = '' === $caption_text ? '' : '**' . $caption_text . "**\n\n";
-		}
-		// Empty table: output nothing.
-		if ( ! $grid ) {
-			return '';
-		}
-		if ( $linear ) {
-			return $caption . self::paragraphs( $grid );
-		}
-
+	/**
+	 * Renders the grid as a pipe table.
+	 *
+	 * @param array $grid      Non-empty cell grid.
+	 * @param bool  $has_thead Whether the table has a <thead> row.
+	 * @return string
+	 */
+	private static function pipe_table( array $grid, $has_thead ) {
 		// Pad ragged rows to the widest row.
 		$column_count = max( array_map( 'count', $grid ) );
 		foreach ( $grid as $index => $line ) {
@@ -84,7 +98,7 @@ final class WPMD_Table {
 		}
 
 		// Header: <thead>, or a first row made only of <th>; otherwise an empty header row keeps all rows as data.
-		$first_is_header = $head || self::only_th( $grid[0] );
+		$first_is_header = $has_thead || self::only_th( $grid[0] );
 		$header_line     = $first_is_header ? array_shift( $grid ) : array_fill( 0, $column_count, array( '', null ) );
 		$alignment_line  = $first_is_header ? $header_line : $grid[0];
 
@@ -96,16 +110,16 @@ final class WPMD_Table {
 		foreach ( $grid as $line ) {
 			$markdown_rows[] = self::row( $line );
 		}
-		return $caption . implode( "\n", $markdown_rows ) . "\n\n";
+		return implode( "\n", $markdown_rows ) . "\n\n";
 	}
 
 	/**
 	 * Builds the cell grid: one list of [ text, cell element or null ] per row. A cell with colspan N is followed by
 	 * N-1 empty cells, a cell with rowspan N leaves an empty cell at the same column in the next N-1 rows.
 	 *
-	 * @param DOMElement[] $rows    <tr> elements in display order.
-	 * @param callable     $convert Cell converter.
-	 * @param bool|null    $linear  Set to true if a cell holds block content that needs paragraph output.
+	 * @param DOMNode[] $rows    <tr> elements in display order.
+	 * @param callable  $convert Cell converter.
+	 * @param bool      $linear  Set to true if a cell holds block content that needs paragraph output.
 	 * @return array<int, array<int, array{0: string, 1: DOMElement|null}>>
 	 */
 	private static function grid( array $rows, callable $convert, &$linear ) {
@@ -113,48 +127,96 @@ final class WPMD_Table {
 		$grid    = array();
 		$pending = array(); // Column => number of following rows still covered by a rowspan.
 		foreach ( $rows as $row ) {
-			$line = array();
-			$col  = 0;
-			foreach ( $row->childNodes as $cell ) {
-				if ( ! in_array( strtolower( $cell->nodeName ), array( 'td', 'th' ), true ) ) {
-					continue;
-				}
-				/** @var DOMElement $cell */
-				if ( $col >= self::MAX_COLUMNS ) {
-					break;
-				}
-				// Columns covered by a rowspan from above come first.
-				while ( ( $pending[ $col ] ?? 0 ) > 0 ) {
-					$line[] = array( '', null );
-					--$pending[ $col ];
-					++$col;
-				}
-				foreach ( self::LINEAR_TAGS as $tag ) {
-					if ( $cell->getElementsByTagName( $tag )->length ) {
-						$linear = true;
-					}
-				}
-				$text    = $convert( $cell );
-				$colspan = max( 1, min( self::MAX_SPAN, (int) $cell->getAttribute( 'colspan' ) ) );
-				$rowspan = max( 1, min( self::MAX_SPAN, (int) $cell->getAttribute( 'rowspan' ) ) );
-				for ( $i = 0; $i < $colspan && $col < self::MAX_COLUMNS; $i++ ) {
-					$line[] = array( 0 === $i ? $text : '', 0 === $i ? $cell : null );
-					if ( $rowspan > 1 ) {
-						$pending[ $col ] = $rowspan - 1;
-					}
-					++$col;
-				}
-			}
-			// Trailing columns still covered by a rowspan.
-			while ( ( $pending[ $col ] ?? 0 ) > 0 ) {
-				$line[] = array( '', null );
-				--$pending[ $col ];
-				++$col;
-			}
-			$grid[] = $line;
+			$grid[] = self::row_cells( $row, $convert, $pending, $linear );
 		}
 		return $grid;
 	}
+
+	/**
+	 * Cells of one row, including the empty cells for spans.
+	 *
+	 * @param DOMNode        $row     <tr> element.
+	 * @param callable       $convert Cell converter.
+	 * @param array<int,int> $pending Column => following rows still covered by a rowspan (updated).
+	 * @param bool           $linear  Set to true if a cell holds block content (updated).
+	 * @return array<int, array{0: string, 1: DOMElement|null}>
+	 */
+	private static function row_cells( DOMNode $row, callable $convert, array &$pending, &$linear ) {
+		$line = array();
+		$col  = 0;
+		foreach ( $row->childNodes as $cell ) {
+			if ( ! in_array( strtolower( $cell->nodeName ), array( 'td', 'th' ), true ) ) {
+				continue;
+			}
+			/**
+			 * Cell nodes are always elements here.
+			 *
+			 * @var DOMElement $cell
+			 */
+			if ( $col >= self::MAX_COLUMNS ) {
+				break;
+			}
+			// Columns covered by a rowspan from above come first.
+			self::fill_pending( $line, $col, $pending );
+			$linear = $linear || self::has_block_content( $cell );
+			self::add_cell( $line, $col, $pending, $cell, $convert( $cell ) );
+		}
+		// Trailing columns still covered by a rowspan.
+		self::fill_pending( $line, $col, $pending );
+		return $line;
+	}
+
+	/**
+	 * Appends a cell, followed by empty cells for its colspan, and registers its rowspan.
+	 *
+	 * @param array          $line    Row cells (updated).
+	 * @param int            $col     Next column (updated).
+	 * @param array<int,int> $pending Column => following rows still covered (updated).
+	 * @param DOMElement     $cell    Cell.
+	 * @param string         $text    Converted cell content.
+	 */
+	private static function add_cell( array &$line, &$col, array &$pending, DOMElement $cell, $text ) {
+		$colspan = max( 1, min( self::MAX_SPAN, (int) $cell->getAttribute( 'colspan' ) ) );
+		$rowspan = max( 1, min( self::MAX_SPAN, (int) $cell->getAttribute( 'rowspan' ) ) );
+		for ( $i = 0; $i < $colspan && $col < self::MAX_COLUMNS; $i++ ) {
+			$line[] = array( 0 === $i ? $text : '', 0 === $i ? $cell : null );
+			if ( $rowspan > 1 ) {
+				$pending[ $col ] = $rowspan - 1;
+			}
+			++$col;
+		}
+	}
+
+	/**
+	 * Appends empty cells for the columns at $col that a rowspan from above still covers.
+	 *
+	 * @param array          $line    Row cells (updated).
+	 * @param int            $col     Next column (updated).
+	 * @param array<int,int> $pending Column => following rows still covered (updated).
+	 */
+	private static function fill_pending( array &$line, &$col, array &$pending ) {
+		while ( ( $pending[ $col ] ?? 0 ) > 0 ) {
+			$line[] = array( '', null );
+			--$pending[ $col ];
+			++$col;
+		}
+	}
+
+	/**
+	 * Whether a cell holds block content that a pipe table cannot hold.
+	 *
+	 * @param DOMElement $cell Cell.
+	 * @return bool
+	 */
+	private static function has_block_content( DOMElement $cell ) {
+		foreach ( self::LINEAR_TAGS as $tag ) {
+			if ( $cell->getElementsByTagName( $tag )->length ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 
 	/**
 	 * Cells of a layout table one after another as paragraphs.

@@ -13,6 +13,11 @@ defined( 'ABSPATH' ) || exit;
 final class WPMD_Inline {
 
 	/**
+	 * Replacement that keeps groups 1 and 2 and puts a backslash between them.
+	 */
+	private const BACKSLASH_BEFORE_MARKER = '$1\\\\$2';
+
+	/**
 	 * Escapes characters in plain text that Markdown would otherwise interpret as syntax.
 	 *
 	 * @param string $text           Text with collapsed whitespace.
@@ -28,10 +33,10 @@ final class WPMD_Inline {
 		$text = preg_replace( '/<(?=[a-z\/!])/i', '\\\\<', $text );
 		if ( $at_block_start ) {
 			// Heading, blockquote and bullet markers, then ordered-list markers ("1." → "1\.").
-			$text = preg_replace( '/^(\s*)([#>+-])/', '$1\\\\$2', $text );
-			$text = preg_replace( '/^(\s*\d+)([.)])/', '$1\\\\$2', $text );
+			$text = preg_replace( '/^(\s*)([#>+-])/', self::BACKSLASH_BEFORE_MARKER, $text );
+			$text = preg_replace( '/^(\s*\d+)([.)])/', self::BACKSLASH_BEFORE_MARKER, $text );
 			// A line of only "=" would turn the previous line into a setext heading.
-			$text = preg_replace( '/^(\s*)(=+\s*)$/', '$1\\\\$2', $text );
+			$text = preg_replace( '/^(\s*)(=+\s*)$/', self::BACKSLASH_BEFORE_MARKER, $text );
 		}
 		return $text;
 	}

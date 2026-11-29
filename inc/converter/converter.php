@@ -119,7 +119,10 @@ final class WPMD_Converter {
 		}
 		// Checkbox (task list item): GitHub-style "[x] " / "[ ] "; other form controls have no content.
 		if ( 'input' === $tag_name ) {
-			return 'checkbox' === strtolower( $node->getAttribute( 'type' ) ) ? ( $node->hasAttribute( 'checked' ) ? '[x] ' : '[ ] ' ) : '';
+			if ( 'checkbox' !== strtolower( $node->getAttribute( 'type' ) ) ) {
+				return '';
+			}
+			return $node->hasAttribute( 'checked' ) ? '[x] ' : '[ ] ';
 		}
 		// Line break: two trailing spaces force a hard break in Markdown.
 		if ( 'br' === $tag_name ) {
@@ -170,7 +173,11 @@ final class WPMD_Converter {
 		if ( XML_ELEMENT_NODE !== $node->nodeType ) {
 			return '';
 		}
-		/** @var DOMElement $node */
+		/**
+		 * Non-element nodes returned above.
+		 *
+		 * @var DOMElement $node
+		 */
 		$tag_name = strtolower( $node->nodeName );
 		if ( in_array( $tag_name, self::SKIP_TAGS, true ) ) {
 			return '';

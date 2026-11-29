@@ -69,7 +69,8 @@ final class WPMD_InlineTags {
 				$link_text = preg_replace( '/^(\s*)#{1,6}\s+/', '$1', preg_replace( '/\s*\n\s*/', ' ', $inner_markdown ) );
 				// Link: visible text + absolute href + optional title.
 				return WPMD_Inline::wrap( $link_text, '[', '](' . $link_url . WPMD_Inline::title_suffix( $node ) . ')' );
+			default:
+				return null;
 		}
-		return null;
 	}
 }

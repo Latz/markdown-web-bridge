@@ -35,7 +35,15 @@ final class WPMD_Builder {
 	public static function comments( WP_Post $post ) {
 		$comments_markdown = '';
 		// Only approved comments, oldest first; at most 100 so a heavily commented post stays cheap (ponytail: no paging, raise via a filter if needed).
-		foreach ( get_comments( array( 'post_id' => $post->ID, 'status' => 'approve', 'order' => 'ASC', 'number' => 100 ) ) as $comment ) {
+		$comments = get_comments(
+			array(
+				'post_id' => $post->ID,
+				'status'  => 'approve',
+				'order'   => 'ASC',
+				'number'  => 100,
+			)
+		);
+		foreach ( $comments as $comment ) {
 			// Strip HTML from the comment body; it is rendered as a plain-text blockquote. Anyone can comment, so every line is
 			// escaped: "[x](javascript:…)" must not become a link.
 			$comment_lines = array_map(
@@ -65,7 +73,7 @@ final class WPMD_Builder {
 		}
 		// One build per post at a time: concurrent requests (crawler burst, cold cache after flush_all) wait here and then find the transient filled.
 		// Without caching there is nothing to wait for.
-		$lock = WPMD_Cache::ttl( $post ) > 0 ? WPMD_Cache::lock( $transient_key ) : '';
+		$lock            = WPMD_Cache::ttl( $post ) > 0 ? WPMD_Cache::lock( $transient_key ) : '';
 		$cached_markdown = get_transient( $transient_key );
 		if ( is_string( $cached_markdown ) ) {
 			WPMD_Cache::unlock( $lock );
@@ -98,7 +106,7 @@ final class WPMD_Builder {
 		// YAML front matter fields; empty values are skipped when writing.
 		$front_matter = array(
 			'title'       => html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ),
-			'author'      => get_the_author_meta( 'display_name', $post->post_author ),
+			'author'      => get_the_author_meta( 'display_name', (int) $post->post_author ),
 			'pubDate'     => get_post_time( 'c', true, $post ),
 			// Truncate to 200 characters (multibyte-safe) with an ellipsis.
 			'description' => mb_strimwidth( $description, 0, 200, '…' ),

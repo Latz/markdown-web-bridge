@@ -1,0 +1,7 @@
+# WordPress stubs come from szepeviktor/phpstan-wordpress via phpstan/extension-installer (global composer).
+parameters:
+    level: 5
+    paths:
+        - markdown-web-bridge.php
+        - uninstall.php
+        - inc
