@@ -4,3 +4,9 @@ tests/mutation/build/
 tests/mutation/.phpunit.result.cache
 tests/e2e/node_modules/
 .phpunit.result.cache
+.scannerwork/
+sonar-issues.json
+sonar-issues.md
+sonar-scanner.sh
+sonar-project.properties
+.env
