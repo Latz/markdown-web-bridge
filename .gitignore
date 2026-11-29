@@ -1,0 +1,6 @@
+dist/
+tests/mutation/vendor/
+tests/mutation/build/
+tests/mutation/.phpunit.result.cache
+tests/e2e/node_modules/
+.phpunit.result.cache
