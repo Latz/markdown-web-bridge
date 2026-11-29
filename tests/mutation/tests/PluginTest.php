@@ -153,6 +153,14 @@ final class PluginTest extends PHPUnit\Framework\TestCase {
 		$this->assertFalse( WPMD_Request::accepts_markdown( 'text/markdown;q=0.5, text/html' ) );
 		$this->assertFalse( WPMD_Request::accepts_markdown( 'text/html,application/xhtml+xml,*/*;q=0.8' ) );
 		$this->assertFalse( WPMD_Request::accepts_markdown( '' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/markdown;q=0.9' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/plain, text/markdown' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/markdown;q=1, text/html;q=0.5' ) );
+		$this->assertFalse( WPMD_Request::accepts_markdown( 'text/markdown;q=0.25, text/html;q=0.5' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/markdown;q=0.5, text/html;q=0.5' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/markdown;level=1;q=0.3, text/html;q=0.2' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( 'text/markdown;q=0.2, text/markdown;q=0.9, text/html;q=0.5' ) );
+		$this->assertTrue( WPMD_Request::accepts_markdown( ' TEXT/Markdown ; q=0.7 , text/html;q=0.6' ) );
 	}
 
 	public function test_term_names(): void {
@@ -549,6 +557,85 @@ final class PluginTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 'Wed, 01 Jan 2020 00:00:00 GMT', WPMD_Builder::last_modified( array( $old ) ) );
 		$this->assertSame( 'Tue, 03 Feb 2026 10:00:00 GMT', WPMD_Builder::last_modified( array( $old, $new ) ) );
 		$this->assertSame( 'Tue, 03 Feb 2026 10:00:00 GMT', WPMD_Builder::last_modified( array( $new, $old ) ) );
+	}
+
+	/** Sperre: Name, Halten und Freigeben (MySQL-Named-Lock). */
+	public function test_lock_is_taken_and_released(): void {
+		global $wpdb;
+		$name = WPMD_Cache::lock( 'k' );
+		$this->assertSame( md5( $wpdb->prefix . 'k' ), $name );
+		$this->assertNotNull( $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK( %s )', $name ) ) );
+		WPMD_Cache::unlock( $name );
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK( %s )', $name ) ) );
+		WPMD_Cache::unlock( '' );
+	}
+
+	/** build() hält die Sperre nur beim Rendern und nur mit Cache (TTL > 0); danach ist sie frei. */
+	public function test_build_holds_lock_while_rendering_only_with_cache(): void {
+		global $wpdb;
+		$lock_name = md5( $wpdb->prefix . WPMD_Cache::cache_key( $this->a ) );
+		$held      = array();
+		add_filter( 'wpmd_html', function ( $html ) use ( &$held, $wpdb, $lock_name ) {
+			$held[] = null !== $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK( %s )', $lock_name ) );
+			return $html;
+		} );
+		WPMD_Builder::build( get_post( $this->a ) );
+		$this->assertSame( array( true ), $held );
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK( %s )', $lock_name ) ) );
+		delete_transient( WPMD_Cache::cache_key( $this->a ) );
+		add_filter( 'wpmd_cache_ttl', fn() => 0 );
+		WPMD_Builder::build( get_post( $this->a ) );
+		$this->assertSame( array( true, false ), $held );
+		remove_all_filters( 'wpmd_html' );
+		remove_all_filters( 'wpmd_cache_ttl' );
+	}
+
+	/** Zweiter Aufruf kommt aus dem Cache und rendert nicht erneut. */
+	public function test_build_uses_cache_without_rendering(): void {
+		$renders = 0;
+		add_filter( 'wpmd_html', function ( $html ) use ( &$renders ) {
+			++$renders;
+			return $html;
+		} );
+		$first = WPMD_Builder::build( get_post( $this->a ) );
+		$this->assertSame( $first, WPMD_Builder::build( get_post( $this->a ) ) );
+		$this->assertSame( 1, $renders );
+		remove_all_filters( 'wpmd_html' );
+	}
+
+	/** Kommentarzeilen werden als Blockanfang maskiert; es werden höchstens 100 Kommentare ausgegeben. */
+	public function test_comments_escape_block_syntax_and_limit(): void {
+		self::factory()->comment->create( array( 'comment_post_ID' => $this->b, 'comment_author' => 'E', 'comment_content' => "# x\n1. y", 'comment_approved' => 1, 'comment_date' => '2026-02-03 12:00:00' ) );
+		$this->assertStringContainsString( "> \\# x\n> 1\\. y\n", WPMD_Builder::comments( get_post( $this->b ) ) );
+		for ( $i = 0; $i < 100; $i++ ) {
+			self::factory()->comment->create( array( 'comment_post_ID' => $this->b, 'comment_author' => 'N', 'comment_content' => 'c' . $i, 'comment_approved' => 1, 'comment_date' => '2026-02-04 12:00:00' ) );
+		}
+		$this->assertSame( 100, substr_count( WPMD_Builder::comments( get_post( $this->b ) ), '** (' ) );
+	}
+
+	/** Überschrift nur bei nichtleerem String-Titel. */
+	public function test_no_heading_without_string_title(): void {
+		foreach ( array( '', 5 ) as $title ) {
+			add_filter( 'wpmd_front_matter', function ( $fields ) use ( $title ) {
+				$fields['title'] = $title;
+				return $fields;
+			} );
+			delete_transient( WPMD_Cache::cache_key( $this->a ) );
+			$this->assertStringNotContainsString( "\n# ", WPMD_Builder::build( get_post( $this->a ) ) );
+			remove_all_filters( 'wpmd_front_matter' );
+		}
+	}
+
+	/** Das Änderungsdatum ist UTC, unabhängig von der PHP-Zeitzone. */
+	public function test_last_modified_ignores_php_timezone(): void {
+		$post                   = self::factory()->post->create_and_get();
+		$post->post_modified_gmt = '2026-02-03 10:00:00';
+		date_default_timezone_set( 'Asia/Tokyo' );
+		try {
+			$this->assertSame( 'Tue, 03 Feb 2026 10:00:00 GMT', WPMD_Builder::last_modified( array( $post ) ) );
+		} finally {
+			date_default_timezone_set( 'UTC' );
+		}
 	}
 
 	public function test_llms_txt_pages_and_filters(): void {

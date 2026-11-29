@@ -22,7 +22,33 @@
       // get_query_var('paged') liefert '' oder eine Zahl; (int) und trim() ändern das Ergebnis nicht, array_values() ebenfalls nicht (WP liefert Listen).
       ".*\\(int\\) get_query_var.*",
       ".*array_values\\( \\$term_names \\).*",
-      ".*trim\\( wp_strip_all_tags\\( get_the_archive_description.*"
+      ".*trim\\( wp_strip_all_tags\\( get_the_archive_description.*",
+      // Tabellen/Listen: (bool) in boolescher Verwendung, Füllzellen array('', null) (row() liest nur den Text), Spaltenlimit (add_cell begrenzt bereits).
+      ".*return \\(bool\\) \\$cells;.*",
+      ".*\\(bool\\) \\$sections\\['thead'\\].*",
+      ".*array\\( '', null \\).*",
+      ".*\\$col >= self::MAX_COLUMNS.*",
+      // wrap(): leerer Inhalt besteht nur aus Whitespace, die Operanden/Indizes sind austauschbar; Regex-Anker ändern bei Treffer an Position 0 nichts.
+      ".*\\$parts\\[1\\] \\. \\$parts\\[3\\].*",
+      ".*preg_match\\( '/\\^\\(\\\\s\\*\\)\\(\\.\\*\\?\\).*",
+      // Mindestlänge der Fence: max() macht 0/1 und -1/0 gleich.
+      ".*backtick_fence\\( \\$text, 1 \\).*",
+      ".*\\$runs\\[0\\] \\? max.*",
+      // Casts, deren Ergebnis PHP ohnehin numerisch vergleicht/verkettet; max() mit false liefert 0.
+      ".*\\(float\\) substr.*",
+      ".*\\(int\\) apply_filters.*",
+      ".*\\(int\\) \\$post->post_author.*",
+      ".*\\(int\\) get_option\\( 'wpmd_version'.*",
+      ".*\\(int\\) strtotime.*",
+      // Nur Performance/Fehlerausgabe, nicht beobachtbar; wp_strip_all_tags() trimmt bereits; WP liefert Listen.
+      ".*'update_post_meta_cache'.*",
+      ".*suppress_errors.*",
+      ".*array_values\\( wp_list_pluck.*",
+      ".*trim\\( wp_strip_all_tags\\( \\$comment.*",
+      ".*\\$description = trim.*",
+      // Last-Modified/Datumsliste gehen nur an header() (CLI nicht prüfbar, siehe tests/e2e).
+      ".*'' !== \\$last_modified.*",
+      ".*\\$dated_posts = array\\( \\$post \\).*"
     ]
   },
   // Jeder Mutant startet WordPress (~1 s) und die DB-Tests; das Standard-Timeout (10 s) würde sie fälschlich als "erkannt" werten.
